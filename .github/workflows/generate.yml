@@ -81,7 +81,7 @@ jobs:
           HOST="github.com"
           REPO="BuddyChewChew/plex-alt-fast-channels.git"
           git clone --depth 1 "https://${HOST}/${REPO}" temp_repo
-          sed 's|BuddyChewChew/plex-alt-fast-channels/main|davidamalla/plex/main|g' temp_repo/generate.py > generate.py
+          sed 's|BuddyChewChew/plex-alt-fast-channels/main|davidamalla/plex-epg/main|g' temp_repo/generate.py > generate.py
           rm -rf temp_repo
 
           $RUN_CMD
