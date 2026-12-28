@@ -2,26 +2,29 @@ name: Generate Plex Playlists & XML EPG (Spain)
 
 on:
   schedule:
-    - cron: "0 */6 * * *"
-    - cron: "0 3 * * 1"
+    - cron: '0 */6 * * *'
+    - cron: '0 3 * * 1'
   workflow_dispatch:
     inputs:
       refresh_channels:
-        description: "Force re-fetch channels.json? (true / false)"
+        description: 'Force re-fetch channels.json? (true / false)'
         required: false
-        default: "false"
+        default: false
+        type: boolean
       no_epg:
-        description: "Skip EPG generation? (true / false)"
+        description: 'Skip EPG generation? (true / false)'
         required: false
-        default: "false"
+        default: false
+        type: boolean
       days:
-        description: "Days of EPG to fetch"
+        description: 'Days of EPG to fetch'
         required: false
-        default: "2"
+        default: '2'
+        type: string
   push:
     paths:
-      - generate.py
-      - .github/workflows/generate.yml
+      - 'generate.py'
+      - '.github/workflows/generate.yml'
 
 jobs:
   generate:
@@ -39,8 +42,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
-          cache: pip
+          python-version: '3.12'
+          cache: 'pip'
 
       - name: Install dependencies
         run: pip install -r requirements.txt
@@ -48,45 +51,99 @@ jobs:
       - name: Build command
         id: cmd
         env:
-          REFRESH: ${{ github.event.inputs.refresh_channels }}
-          NO_EPG: ${{ github.event.inputs.no_epg }}
-          DAYS: ${{ github.event.inputs.days }}
+          REFRESH: ${{ inputs.refresh_channels }}
+          NO_EPG: ${{ inputs.no_epg }}
+          DAYS: ${{ inputs.days }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
           CMD="python generate.py --regions es"
-          if [ "$REFRESH" = "true" ] || \
-             ( [ "$EVENT_NAME" = "schedule" ] && [ "$(date -u +%u)" = "1" ] ); then
+
+          if [ "$REFRESH" = "true" ] || ( [ "$EVENT_NAME" = "schedule" ] && [ "$(date -u +%u)" = "1" ] ); then
             CMD="$CMD --refresh-channels"
           fi
+
           if [ "$NO_EPG" = "true" ]; then
             CMD="$CMD --no-epg"
           fi
+
           DAYS="${DAYS:-2}"
           if [ "$DAYS" != "2" ]; then
             CMD="$CMD --days $DAYS"
           fi
+
           echo "cmd=$CMD" >> "$GITHUB_OUTPUT"
           echo "Running: $CMD"
 
       - name: Generate playlists & EPG XML
+        env:
+          RUN_CMD: ${{ steps.cmd.outputs.cmd }}
         run: |
           HOST="github.com"
           REPO="BuddyChewChew/plex-alt-fast-channels.git"
           git clone --depth 1 "https://${HOST}/${REPO}" temp_repo
           sed 's|BuddyChewChew/plex-alt-fast-channels/main|davidamalla/plex/main|g' temp_repo/generate.py > generate.py
           rm -rf temp_repo
-          ${{ steps.cmd.outputs.cmd }}
+
+          $RUN_CMD
+
           rm -f playlists/plex_all.*
-          find . -maxdepth 2 -name "*.xml.gz" -exec gzip -dkf {} +
+          find . -maxdepth 2 -name '*.xml.gz' -exec gzip -dkf {} +
+
+          python - <<'PY'
+          import gzip
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          for xml_path in sorted(Path(".").glob("*.xml")) + sorted(Path("playlists").glob("*.xml")):
+              tree = ET.parse(xml_path)
+              root = tree.getroot()
+              if root.tag != "tv":
+                  continue
+
+              channel_icons = {}
+              for ch in root.findall("channel"):
+                  ch_id = ch.get("id")
+                  icon = ch.find("icon")
+                  src = (icon.get("src") or "").strip() if icon is not None else ""
+                  if ch_id and src:
+                      channel_icons[ch_id] = src
+
+              updated = 0
+              for prog in root.findall("programme"):
+                  icon = prog.find("icon")
+                  src = (icon.get("src") or "").strip() if icon is not None else ""
+                  if src:
+                      continue
+
+                  fallback = channel_icons.get(prog.get("channel"))
+                  if not fallback:
+                      continue
+
+                  if icon is None:
+                      icon = ET.SubElement(prog, "icon")
+                  icon.set("src", fallback)
+                  updated += 1
+
+              if updated:
+                  tree.write(xml_path, encoding="utf-8", xml_declaration=True)
+                  gz_path = xml_path.with_suffix(".xml.gz")
+                  if gz_path.exists():
+                      with open(xml_path, "rb") as f_in, gzip.open(gz_path, "wb") as f_out:
+                          f_out.writelines(f_in)
+              print(f"{xml_path}: {updated} programas sin imagen rellenados")
+          PY
+
           echo "Archivos generados:"
-          find . -maxdepth 2 \( -name "*.m3u" -o -name "*.m3u8" -o -name "*.xml" -o -name "*.xml.gz" \) | sort
+          find . -maxdepth 2 \( -name '*.m3u' -o -name '*.m3u8' -o -name '*.xml' -o -name '*.xml.gz' \) | sort
 
       - name: Commit & push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@https://github.com"
+
           git add -A playlists/
           git add channels.json *.xml *.xml.gz 2>/dev/null || true
+
           if git diff --cached --quiet; then
             echo "Nothing changed – skipping commit."
           else
@@ -106,3 +163,4 @@ jobs:
             *.xml
             *.xml.gz
           retention-days: 3
+
