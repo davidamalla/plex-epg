@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-21T14:33:00.334091+00:00",
+  "generated": "2026-12-28T05:17:03.510649+00:00",
   "channels": {
     "us": {
       "66635fc0ca7b22f4c3a2d743": {
@@ -33328,19 +33328,6 @@
         "logo": "https://provider-static.plex.tv/epg/cms/production/6bafecc0-03d6-4fa3-b4e7-baa241b44f12/Revry_Logo_Plex_1500x1000_colorRDX.png",
         "callSign": "",
         "key": "/library/parts/643054b1fc3be59477853717-5ef11487d33ab9004048a1d9.m3u8",
-        "genres": [
-          "Food, Home & Culture"
-        ],
-        "region": "es"
-      },
-      "5ef11487d33ab9004048a1d3": {
-        "id": "643054b1fc3be59477853717-5ef11487d33ab9004048a1d3",
-        "slug": "boot",
-        "gridKey": "5ef11487d33ab9004048a1d3",
-        "name": "BOOT",
-        "logo": "https://provider-static.plex.tv/epg/cms/production/5e31e123-a40b-41c6-9153-67c983c6d9e6/boot_all-white_1500X1000_PNG_transparent_background.png",
-        "callSign": "",
-        "key": "/library/parts/643054b1fc3be59477853717-5ef11487d33ab9004048a1d3.m3u8",
         "genres": [
           "Food, Home & Culture"
         ],
