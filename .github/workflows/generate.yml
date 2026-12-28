@@ -1,10 +1,9 @@
-name: Generate Plex Playlists (Spain)
+name: Generate Plex Playlists & XML EPG (Spain)
 
 on:
   schedule:
     - cron: "0 */6 * * *"
     - cron: "0 3 * * 1"
-
   workflow_dispatch:
     inputs:
       refresh_channels:
@@ -19,17 +18,15 @@ on:
         description: "Days of EPG to fetch"
         required: false
         default: "2"
-
   push:
     paths:
-      - "generate.py"
-      - ".github/workflows/generate.yml"
+      - generate.py
+      - .github/workflows/generate.yml
 
 jobs:
   generate:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-
     permissions:
       contents: write
 
@@ -43,37 +40,35 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-          cache: "pip"
+          cache: pip
 
       - name: Install dependencies
         run: pip install -r requirements.txt
 
       - name: Build command
         id: cmd
+        env:
+          REFRESH: ${{ github.event.inputs.refresh_channels }}
+          NO_EPG: ${{ github.event.inputs.no_epg }}
+          DAYS: ${{ github.event.inputs.days }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
           CMD="python generate.py --regions es"
-
-          REFRESH="${{ github.event.inputs.refresh_channels }}"
           if [ "$REFRESH" = "true" ] || \
-             ( [ "${{ github.event_name }}" = "schedule" ] && \
-               [ "$(date -u +%u)" = "1" ] ); then
+             ( [ "$EVENT_NAME" = "schedule" ] && [ "$(date -u +%u)" = "1" ] ); then
             CMD="$CMD --refresh-channels"
           fi
-
-          NO_EPG="${{ github.event.inputs.no_epg }}"
           if [ "$NO_EPG" = "true" ]; then
             CMD="$CMD --no-epg"
           fi
-
-          DAYS="${{ github.event.inputs.days }}"
-          if [ -n "$DAYS" ] && [ "$DAYS" != "2" ]; then
+          DAYS="${DAYS:-2}"
+          if [ "$DAYS" != "2" ]; then
             CMD="$CMD --days $DAYS"
           fi
-
           echo "cmd=$CMD" >> "$GITHUB_OUTPUT"
           echo "Running: $CMD"
 
-      - name: Generate playlists & EPG
+      - name: Generate playlists & EPG XML
         run: |
           HOST="github.com"
           REPO="BuddyChewChew/plex-alt-fast-channels.git"
@@ -82,19 +77,21 @@ jobs:
           rm -rf temp_repo
           ${{ steps.cmd.outputs.cmd }}
           rm -f playlists/plex_all.*
+          find . -maxdepth 2 -name "*.xml.gz" -exec gzip -dkf {} +
+          echo "Archivos generados:"
+          find . -maxdepth 2 \( -name "*.m3u" -o -name "*.m3u8" -o -name "*.xml" -o -name "*.xml.gz" \) | sort
 
       - name: Commit & push
         run: |
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@://github.com"
-
-          git add playlists/ channels.json 2>/dev/null || git add playlists/
-
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add -A playlists/
+          git add channels.json *.xml *.xml.gz 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "Nothing changed – skipping commit."
           else
-            TIMESTAMP=$(date -u "+%Y-%m-%d %H:%M UTC")
-            git commit -m "chore: regenerate Spain playlist @ ${TIMESTAMP} [skip ci]"
+            TIMESTAMP="$(date -u '+%Y-%m-%d %H:%M UTC')"
+            git commit -m "chore: regenerate Spain playlist & XML EPG @ ${TIMESTAMP} [skip ci]"
             git push
           fi
 
@@ -106,4 +103,6 @@ jobs:
           path: |
             playlists/
             channels.json
+            *.xml
+            *.xml.gz
           retention-days: 3
